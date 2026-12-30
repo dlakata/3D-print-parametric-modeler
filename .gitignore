@@ -5,3 +5,4 @@ node_modules/
 *.3mf
 *.stl
 stack-bin-*.json
+tray-*.json

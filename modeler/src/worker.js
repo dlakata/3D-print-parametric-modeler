@@ -17,16 +17,17 @@ async function render(defs) {
   for (const [k, v] of Object.entries(defs)) args.push("-D", `${k}=${JSON.stringify(v)}`);
   const code = scad.callMain(args);
   if (code !== 0) throw new Error(log.filter(l => /ERROR|WARNING/.test(l)).join("\n") || `OpenSCAD exit ${code}`);
-  // The bin reports its usable interior as: ECHO: inside = [w, d, h], ...
-  const inside = log.join("\n").match(/inside = (\[[^\]]+\])/);
-  return { stl: scad.FS.readFile("/out.stl"), inside: inside && JSON.parse(inside[1]) };
+  // The model reports its usable interior and which walls have room for holes:
+  // ECHO: inside = [w, d, h], ..., holes_fit = [sides, back, front]
+  const said = name => { const m = log.join("\n").match(new RegExp(name + " = (\\[[^\\]]+\\])")); return m && JSON.parse(m[1]); };
+  return { stl: scad.FS.readFile("/out.stl"), inside: said("inside"), fit: said("holes_fit") };
 }
 
 onmessage = async ({ data: { id, defs } }) => {
   try {
-    const { stl, inside } = await render(defs);
+    const { stl, inside, fit } = await render(defs);
     const buf = stl.buffer.slice(stl.byteOffset, stl.byteOffset + stl.byteLength);
-    postMessage({ id, buf, inside }, [buf]);
+    postMessage({ id, buf, inside, fit }, [buf]);
   } catch (e) {
     postMessage({ id, error: String(e?.message ?? e) });
   }

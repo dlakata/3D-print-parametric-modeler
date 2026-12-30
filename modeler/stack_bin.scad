@@ -1,4 +1,4 @@
-// Step-back Gridfinity stack bin with perforated walls.
+// Step-back Gridfinity stack bin, and a flat tray that sits on it, with perforated walls.
 //
 // Independent implementation. It follows the published behaviour of the
 // "ROOK Gridfinity Stack Bin Generator" by 3D Mieks (each bin sits one
@@ -8,16 +8,20 @@
 //
 // All sizes in mm. Front of the bin is at y = 0. Print feet down, no supports.
 
+/* [Shape] */
+// The tray has four level walls and fits on the open rows of a stack bin, ahead of the bin above.
+shape = "bin"; // [bin:Step-back stack bin, tray:Flat tray]
+
 /* [Size] */
 // Side of one square cell. 42 is standard Gridfinity; bins and baseplates must share the same size.
 cell_size = 42; // [25:0.5:100]
 // Width in cells
 width_cells = 3; // [1:1:6]
-// Depth in cells. Each tier up should be one cell shallower.
-depth_cells = 4; // [2:1:6]
-// Feet to stacking seat. The lip adds 3.8 mm on top.
-body_height = 65; // [49:1:154]
-// Height of the low front wall
+// Depth in cells, at least 2 for a bin. Each bin up should be one cell shallower.
+depth_cells = 4; // [1:1:6]
+// Feet to stacking seat, at least 49 for a bin. The lip adds 3.8 mm on top. For a tray level with the bin behind it, use that bin's front height.
+body_height = 65; // [14:1:154]
+// Height of the low front wall (bin only)
 front_height = 26; // [16:1:60]
 wall = 2; // [1.2:0.2:3.2]
 
@@ -65,12 +69,14 @@ lip_profile = [[2.6, 0], [1.9, 0.7], [1.9, 2.5], [0.6, 3.8], [0.6, 5]];
 magnet_at = (cell - gap) / 2 - 7.75;   // 13 on a 42 mm cell
 
 // ---- Derived ----
+tray = shape == "tray";
+rows = max(depth_cells, tray ? 1 : 2);
 W = width_cells * cell - gap;
-L = depth_cells * cell - gap;
-H = body_height;
+L = rows * cell - gap;
+H = max(body_height, !tray ? 49 : label_holder ? 20 : 14);
 Htot = H + lip_h;
 floor_z = foot_h + 1.25;
-Fh = min(max(front_height, label_holder ? 20 : 14), H - 14);
+Fh = tray ? H : min(max(front_height, label_holder ? 20 : 14), H - 14);
 
 seat_inset = 4.4;            // width of the ledge the upper feet rest on
 seat_t = 0.8;
@@ -111,12 +117,13 @@ module foot() {
   loft([[0, sq(2.95, 0.8)], [0.8, sq(2.15, 1.6)], [2.6, sq(2.15, 1.6)], [foot_h, sq(0, 3.75)], [foot_h + 0.3, sq(0, 3.75)]]);
 }
 module each_cell(first_row = 0)
-  for (i = [0 : width_cells - 1], j = [first_row : 1 : depth_cells - 1])
+  for (i = [0 : width_cells - 1], j = [first_row : 1 : rows - 1])
     translate([-W / 2 + i * cell, j * cell]) children();
 
-// ---- Side outline: low front, sloped cheek, full-height back ----
+// ---- Side outline: low front, sloped cheek, full-height back. A tray is level all round. ----
 module side_outline()
-  offset(r = 1.5) offset(delta = -1.5)
+  if (tray) translate([-30, -30]) square([L + 60, Htot + 60]);
+  else offset(r = 1.5) offset(delta = -1.5)
   offset(delta = -4) offset(r = 4)
     polygon([[-30, -30], [L + 30, -30], [L + 30, Htot], [ramp_y1, Htot],
              [ramp_y0, Fh], [-30, Fh]]);
@@ -135,9 +142,9 @@ module cavity() {
                  : [[H + 10, inset_plan(wall, front_t)]]));
 }
 
-// Space the upper bin's feet drop into. Starts at row two, so the material
+// Space the feet above drop into. On a bin it starts at row two, so the material
 // left ahead of it and between cells locates the upper bin in x and y.
-module seat_pocket() each_cell(1)
+module seat_pocket() each_cell(tray ? 0 : 1)
   loft([for (k = lip_profile) [H + k[1], rrect(k[0], cell - gap - k[0], k[0], cell - gap - k[0], 3.75 - k[0])]]);
 
 // ---- Wall holes ----
@@ -153,9 +160,9 @@ function ramp(u) = Fh + (u - ramp_y0) * slope - hb * sqrt(1 + slope * slope);
 function ramp_inv(v) = ramp_y0 + (v - Fh + hb * sqrt(1 + slope * slope)) / slope;
 
 // zone = [u0, u1, v1, has_ramp]
-side_zone = [max(3.75, front_t + 1) + side_b, L - 3.75 - side_b, v_hi, true];
+side_zone = [max(3.75, front_t + 1) + side_b, L - 3.75 - side_b, v_hi, !tray];
 back_zone = [-W / 2 + 3.75 + side_b, W / 2 - 3.75 - side_b, v_hi, false];
-front_zone = [back_zone[0], back_zone[1], Fh - hb, false];
+front_zone = [back_zone[0], back_zone[1], tray ? v_hi : Fh - hb, false];
 
 function top_at(z, u) = z[3] ? min(z[2], max(Fh - hb, ramp(u))) : z[2];
 function inside(z, p) = p[0] >= z[0] - eps && p[0] <= z[1] + eps
@@ -252,6 +259,13 @@ module pattern(z)
   else if (hole_pattern == "voronoi") voronoi(z);
   else if (hole_pattern != "none") lattice(z);
 
+// Whether a wall has room for at least one hole
+function fits(z) = let (u = z[1] - z[0], v = z[2] - v_lo, k = max(1, ceil(v / 48)))
+  hole_pattern == "none" ? false :
+  hole_pattern == "voronoi" ? min(u, v) > 3 :
+  hole_pattern == "slots" ? u >= hs - eps && (v - (k - 1) * max(rib, 3)) / k >= hs * 1.25 :
+  u >= hs - eps && v >= (hole_pattern == "hexagon" ? 2 * hs / sqrt(3) : hs) - eps;
+
 module wall_holes() if (hole_pattern != "none") {
   if (holes_sides) along_x() translate([0, 0, -W]) linear_extrude(2 * W) pattern(side_zone);
   if (holes_back) translate([0, L + 1, 0]) rotate([90, 0, 0]) linear_extrude(wall + 1.5) pattern(back_zone);
@@ -304,7 +318,7 @@ rest_r = let (t = texture_h / floor_bevel)
   max(3.75 - wall - floor_bevel, 1) * (1 - t) + max(3.75 - wall, 1) * t;
 rest_loss = floor_bevel - texture_h + corner_loss(rest_r);
 box_side = max(wall + rest_loss, stacking_lip ? seat_inset + corner_loss(1) : 0);
-box_front = front_t + rest_loss;
+box_front = max(front_t + rest_loss, tray && stacking_lip ? max(seat_inset, front_t) + corner_loss(1) : 0);
 function tenth(x) = floor(x * 10 + 0.001) / 10;
 inside = [tenth(W - 2 * box_side), tenth(L - box_front - box_side), tenth(H - rest_z)];
 inside_at = [box_front, rest_z];
@@ -330,6 +344,6 @@ module bin() {
 
 if (part == "label") label_card();
 else {
-  echo(inside = inside, inside_at = inside_at);
+  echo(inside = inside, inside_at = inside_at, holes_fit = [fits(side_zone), fits(back_zone), !label_holder && fits(front_zone)]);
   bin();
 }
