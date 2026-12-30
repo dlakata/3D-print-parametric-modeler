@@ -1,0 +1,7 @@
+node_modules/
+.DS_Store
+
+# Files saved from the modeler
+*.3mf
+*.stl
+stack-bin-*.json

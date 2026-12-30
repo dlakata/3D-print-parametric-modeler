@@ -1,0 +1,1 @@
+{"name":"3d-print-parametric-modeler","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node test.mjs"},"dependencies":{"esbuild":"^0.28.2","openscad-wasm-prebuilt":"^1.2.0","three":"^0.185.1"}}
